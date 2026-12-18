@@ -21,4 +21,5 @@ public class BookingRequest {
     private String departureStationSnapshot;
     private String arrivalStationSnapshot;
     private LocalDateTime departureTimeSnapshot;
+    private LocalDateTime arrivalTimeSnapshot;
 }

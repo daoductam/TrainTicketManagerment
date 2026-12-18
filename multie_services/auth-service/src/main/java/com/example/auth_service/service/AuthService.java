@@ -50,12 +50,10 @@ public class AuthService {
         }
 
         String hashed = passwordEncoder.encode(req.getPassword());
+
+        // Public signup must never be able to self-assign an elevated role.
+        // Role provisioning is deliberately handled by the admin-only endpoint.
         Role role = Role.USER;
-        if (req.getRole() != null) {
-            try {
-                role = Role.valueOf(req.getRole().toUpperCase());
-            } catch (Exception ignored) {}
-        }
 
         User u = User.builder()
                 .email(req.getEmail())
@@ -144,6 +142,17 @@ public class AuthService {
     public User getUserById(Long userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy user với id: " + userId));
+    }
+
+    @Transactional
+    public User updateRole(Long userId, Role role) {
+        if (role == null) {
+            throw new IllegalArgumentException("Role is required");
+        }
+
+        User user = getUserById(userId);
+        user.setRole(role);
+        return userRepository.save(user);
     }
 
     @Transactional

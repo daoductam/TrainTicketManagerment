@@ -35,6 +35,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 Jws<Claims> claims = jwtUtils.validateAndParse(token);
                 String username = claims.getBody().getSubject();
+                Object rawUserId = claims.getBody().get("userId");
+                Integer userId = rawUserId instanceof Number ? ((Number) rawUserId).intValue() : null;
 
                 // Logic lấy roles giống trains-service/stations-service
                 Object rolesObject = claims.getBody().get("roles"); // hoặc "role" tùy bên Auth sinh ra
@@ -52,8 +54,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     authorities.add(new SimpleGrantedAuthority("ROLE_" + singleRole.toUpperCase()));
                 }
 
+                String role = singleRole != null ? singleRole.toUpperCase() : "USER";
+                JwtUserPrincipal principal = new JwtUserPrincipal(username, userId, role);
                 UsernamePasswordAuthenticationToken auth =
-                        new UsernamePasswordAuthenticationToken(username, null, authorities);
+                        new UsernamePasswordAuthenticationToken(principal, token, authorities);
                 SecurityContextHolder.getContext().setAuthentication(auth);
 
             } catch (Exception e) {

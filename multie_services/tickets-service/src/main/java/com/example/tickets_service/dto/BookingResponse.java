@@ -23,6 +23,16 @@ public class BookingResponse {
     private String departureStationSnapshot;
     private String arrivalStationSnapshot;
     private LocalDateTime departureTimeSnapshot;
+    private LocalDateTime arrivalTimeSnapshot;
+    private Integer passengerIndex;
+    private String issuanceKey;
+    private String qrJti;
+    private String qrToken;
+    private LocalDateTime qrValidFrom;
+    private LocalDateTime qrValidUntil;
+    private LocalDateTime issuedAt;
+    private LocalDateTime usedAt;
+    private String usedGateId;
     private String status;
     private LocalDateTime bookingDate;
     private LocalDateTime createdAt;

@@ -18,25 +18,25 @@ public class OrderController {
     private final OrderService orderService;
 
     @PostMapping("/create")
-    // @PreAuthorize("hasRole('USER')") // TEMPORARY: Disabled for testing
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     public ResponseEntity<OrderResponse> create(@RequestBody @jakarta.validation.Valid OrderRequest request) {
         return ResponseEntity.ok(orderService.createOrder(request));
     }
 
     @GetMapping
-    // @PreAuthorize("hasRole('USER')") // TEMPORARY: Disabled for testing
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<OrderResponse>> getAll() {
         return ResponseEntity.ok(orderService.getAllOrders());
     }
 
     @GetMapping("/{id}")
-    // @PreAuthorize("hasRole('USER')") // TEMPORARY: Disabled for testing
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     public ResponseEntity<OrderResponse> getById(@PathVariable Integer id) {
         return ResponseEntity.ok(orderService.getOrderById(id));
     }
 
     @DeleteMapping("/{id}")
-    // @PreAuthorize("hasRole('USER')") // TEMPORARY: Disabled for testing
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<String> delete(@PathVariable Integer id) {
         orderService.deleteOrder(id);
         return ResponseEntity.ok("Xóa giao dịch thành công");
@@ -45,6 +45,7 @@ public class OrderController {
     // Lưu ý: Để đơn giản cho demo, ta cho phép endpoint này public hoặc cần xử lý token nội bộ.
     // Ở đây tôi sẽ mở quyền public cho endpoint này trong SecurityConfig ở bước sau.
     @PutMapping("/{id}/confirm")
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     public ResponseEntity<OrderResponse> confirmPayment(@PathVariable Integer id) {
         return ResponseEntity.ok(orderService.confirmPayment(id));
     }
@@ -59,7 +60,7 @@ public class OrderController {
      * @return List of orders for the user
      */
     @GetMapping("/user/{userRefId}")
-    // @PreAuthorize("hasRole('USER')") // TEMPORARY: Disabled for testing
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     public ResponseEntity<List<OrderResponse>> getUserOrders(
             @PathVariable Integer userRefId,
             @org.springframework.security.core.annotation.AuthenticationPrincipal Object principal) {
@@ -95,7 +96,7 @@ public class OrderController {
      * @return Updated order response with cancelled status
      */
     @PutMapping("/{id}/cancel")
-    // @PreAuthorize("hasRole('USER')") // TEMPORARY: Disabled for testing
+    @PreAuthorize("hasAnyRole('USER', 'ADMIN')")
     public ResponseEntity<OrderResponse> cancelOrder(
             @PathVariable Integer id,
             @org.springframework.security.core.annotation.AuthenticationPrincipal Object principal) {

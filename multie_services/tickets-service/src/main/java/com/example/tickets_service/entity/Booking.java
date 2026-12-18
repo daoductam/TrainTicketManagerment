@@ -7,7 +7,10 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "bookings")
+@Table(name = "bookings", indexes = {
+        @Index(name = "idx_bookings_qr_jti", columnList = "qr_jti"),
+        @Index(name = "idx_bookings_issuance_key", columnList = "issuance_key")
+})
 @Data
 public class Booking {
 
@@ -66,6 +69,34 @@ public class Booking {
 
     @Column(name = "departure_time_snapshot")
     private LocalDateTime departureTimeSnapshot;
+
+    @Column(name = "arrival_time_snapshot")
+    private LocalDateTime arrivalTimeSnapshot;
+
+    /** Stable key used to make Order -> Booking issuance safe to retry. */
+    @Column(name = "issuance_key", length = 100, unique = true)
+    private String issuanceKey;
+
+    @Column(name = "passenger_index")
+    private Integer passengerIndex;
+
+    @Column(name = "qr_jti", length = 100, unique = true)
+    private String qrJti;
+
+    @Column(name = "qr_valid_from")
+    private LocalDateTime qrValidFrom;
+
+    @Column(name = "qr_valid_until")
+    private LocalDateTime qrValidUntil;
+
+    @Column(name = "issued_at")
+    private LocalDateTime issuedAt;
+
+    @Column(name = "used_at")
+    private LocalDateTime usedAt;
+
+    @Column(name = "used_gate_id", length = 100)
+    private String usedGateId;
 
     // Trạng thái
     @Enumerated(EnumType.STRING)

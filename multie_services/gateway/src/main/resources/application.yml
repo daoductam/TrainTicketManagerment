@@ -74,6 +74,16 @@ spring:
           predicates:
             - Path=/api/tickets/**
 
+        - id: bookings_route
+          uri: http://localhost:5004
+          predicates:
+            - Path=/api/bookings/**
+
+        - id: gate_route
+          uri: http://localhost:5004
+          predicates:
+            - Path=/api/gate/**
+
         - id: orders_route
           uri: http://localhost:5006
           predicates:
