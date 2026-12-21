@@ -7,6 +7,6 @@ mysql_root_password="${MYSQL_ROOT_PASSWORD:-123456}"
 
 docker exec -i "$mysql_container" \
   mysql --default-character-set=utf8mb4 -uroot -p"$mysql_root_password" \
-  < "$project_root/scripts/seed-data.sql"
+  < "$project_root/scripts/reset-seed-metro-nhon-cau-giay.sql"
 
-echo "Seed data đã được nạp vào container $mysql_container."
+echo "Dữ liệu Metro Nhổn - Cầu Giấy đã được reset và nạp vào container $mysql_container."
