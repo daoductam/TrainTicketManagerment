@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -83,6 +84,27 @@ public class ScheduleServiceImpl implements ScheduleService {
         // TC_6: Logic thời gian (Đến phải sau Đi)
         if (!req.getArrivalTime().isAfter(req.getDepartureTime())) {
             throw new BadRequestException("Thời gian đến phải sau thời gian đi");
+        }
+
+        if (req.getDepartureStationRefId() != null
+                && req.getDepartureStationRefId().equals(req.getArrivalStationRefId())) {
+            throw new BadRequestException("Ga đi và ga đến không thể trùng nhau");
+        }
+
+        if (req.getDepartureStationNameSnapshot() != null
+                && req.getArrivalStationNameSnapshot() != null
+                && req.getDepartureStationNameSnapshot().trim()
+                .equalsIgnoreCase(req.getArrivalStationNameSnapshot().trim())) {
+            throw new BadRequestException("Ga đi và ga đến không thể trùng nhau");
+        }
+
+        LocalTime openingTime = LocalTime.of(5, 0);
+        LocalTime closingTime = LocalTime.of(22, 0);
+        if (req.getDepartureTime().toLocalTime().isBefore(openingTime)
+                || req.getDepartureTime().toLocalTime().isAfter(closingTime)
+                || req.getArrivalTime().toLocalTime().isBefore(openingTime)
+                || req.getArrivalTime().toLocalTime().isAfter(closingTime)) {
+            throw new BadRequestException("Lịch trình chỉ được hoạt động từ 05:00 đến 22:00");
         }
     }
 

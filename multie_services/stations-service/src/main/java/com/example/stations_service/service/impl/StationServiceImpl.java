@@ -3,6 +3,7 @@ package com.example.stations_service.service.impl;
 import com.example.stations_service.dto.StationRequest;
 import com.example.stations_service.dto.StationResponse;
 import com.example.stations_service.entity.Station;
+import com.example.stations_service.exception.BadRequestException;
 import com.example.stations_service.exception.NotFoundException;
 import com.example.stations_service.repository.StationRepository;
 import com.example.stations_service.service.StationService;
@@ -37,7 +38,13 @@ public class StationServiceImpl implements StationService {
         Station station = stationRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Station not found"));
 
-        if (request.getName() != null) station.setName(request.getName());
+        if (request.getName() != null) {
+            String name = request.getName().trim();
+            if (stationRepository.existsByNameIgnoreCaseAndIdNot(name, id)) {
+                throw new BadRequestException("Tên ga đã tồn tại: " + name);
+            }
+            station.setName(name);
+        }
         if (request.getAddress() != null) station.setAddress(request.getAddress());
 
         return toResponse(stationRepository.save(station));
@@ -45,8 +52,13 @@ public class StationServiceImpl implements StationService {
 
     @Override
     public StationResponse createStation(StationRequest request) {
+        String name = request.getName().trim();
+        if (stationRepository.existsByNameIgnoreCase(name)) {
+            throw new BadRequestException("Tên ga đã tồn tại: " + name);
+        }
+
         Station station = new Station();
-        station.setName(request.getName());
+        station.setName(name);
         station.setAddress(request.getAddress());
 
         return toResponse(stationRepository.save(station));
