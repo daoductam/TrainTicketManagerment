@@ -1,12 +1,17 @@
 package com.example.orders_service.client;
 
 import com.example.orders_service.dto.TicketResponse;
+import com.example.orders_service.dto.BookingIssueRequest;
 import com.example.orders_service.exception.ServiceUnavailableException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
@@ -28,6 +33,24 @@ public class TicketsServiceClient {
 
     @Value("${tickets.service.url}")
     private String ticketsServiceUrl;
+
+    @Value("${tickets.service.internal-token:change-me-in-local}")
+    private String ticketsServiceInternalToken;
+
+    public void issueBookings(BookingIssueRequest request) {
+        String url = ticketsServiceUrl + "/api/bookings/issue";
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("X-Internal-Service-Token", ticketsServiceInternalToken);
+        HttpEntity<BookingIssueRequest> entity = new HttpEntity<>(request, headers);
+        try {
+            restTemplate.exchange(url, HttpMethod.POST, entity, Void.class);
+            log.info("Issued/reconciled bookings for orderId: {}", request.getOrderId());
+        } catch (RestClientException e) {
+            log.error("Failed to issue bookings for orderId: {}. Error: {}", request.getOrderId(), e.getMessage());
+            throw e;
+        }
+    }
 
     /**
      * Retrieves ticket information by ticket ID.

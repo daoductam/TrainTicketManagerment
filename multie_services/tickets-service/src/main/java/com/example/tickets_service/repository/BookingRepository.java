@@ -18,6 +18,14 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     
     // Tìm booking theo ticket code
     Optional<Booking> findByTicketCode(String ticketCode);
+
+    Optional<Booking> findByIssuanceKey(String issuanceKey);
+
+    Optional<Booking> findByQrJti(String qrJti);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select b from Booking b where b.id = :id")
+    Optional<Booking> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") Long id);
     
     // Tìm bookings theo schedule
     List<Booking> findByScheduleRefId(Long scheduleRefId);

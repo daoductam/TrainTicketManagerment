@@ -11,6 +11,7 @@ import {
   ChartArea
 } from 'lucide-react'
 import { useState } from 'react'
+import { useAuthStore } from '@/stores/useAuthStore.js';
 
 
 
@@ -26,6 +27,10 @@ const navigation = [
 
 const Sidebar = () => {
   const [isOpen, setIsOpen] = useState(false);
+  const role = String(useAuthStore((state) => state.user?.role || '')).replace('ROLE_', '').toUpperCase();
+  const items = role === 'ADMIN' || role === 'GATE_OPERATOR'
+    ? [...navigation, { name: 'Quét QR tại cổng', href: '/gate/scanner', icon: Ticket }]
+    : navigation;
 
   return (
     <>
@@ -49,7 +54,7 @@ const Sidebar = () => {
         
         <nav className="mt-8 px-4 h-128">
           <ul className="space-y-2">
-            {navigation.map((item) => (
+            {items.map((item) => (
               <li key={item.name}>
                 <NavLink
                   to={item.href}

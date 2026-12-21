@@ -10,6 +10,8 @@ import Stations from './pages/Stations.jsx';
 import Schedules from './pages/Schedules.jsx';
 import TicketManagement from './pages/TicketManagement.jsx';
 import ProtectRoute from './components/auth/ProtectRoute.jsx';
+import RoleGuard from './components/auth/RoleGuard.jsx';
+import GateScanner from './pages/GateScanner.jsx';
 // import Analys from '@/pages/Analys.jsx'
 
 function App() {
@@ -30,6 +32,9 @@ function App() {
             <Route path='/schedules' element={<Schedules />} />
             <Route path='/tickets' element={<TicketManagement />} />
             <Route path='/analys' element = {<AnalysPage/>}/>
+            <Route element={<RoleGuard allowedRoles={['ADMIN', 'GATE_OPERATOR']} />}>
+              <Route path='/gate/scanner' element={<GateScanner />} />
+            </Route>
            
             {/* <Route  path='/analys' element= {<Analys/>} /> */}
           </Route>

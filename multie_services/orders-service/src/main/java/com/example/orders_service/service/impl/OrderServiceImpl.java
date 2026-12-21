@@ -9,6 +9,7 @@ import com.example.orders_service.dto.PaymentRequest;
 import com.example.orders_service.dto.PaymentResponse;
 import com.example.orders_service.dto.ScheduleResponse;
 import com.example.orders_service.dto.TicketResponse;
+import com.example.orders_service.dto.BookingIssueRequest;
 import com.example.orders_service.entity.Order;
 import com.example.orders_service.exception.InsufficientTicketsException;
 import com.example.orders_service.exception.NotFoundException;
@@ -28,6 +29,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -98,9 +100,10 @@ public class OrderServiceImpl implements OrderService {
 
         // Step 5: Fetch schedule information and create snapshot (Property 20)
         String scheduleInfoSnapshot = null;
+        ScheduleResponse schedule = null;
         if (request.getScheduleRefId() != null) {
             try {
-                ScheduleResponse schedule = scheduleServiceClient.getSchedule(request.getScheduleRefId());
+                schedule = scheduleServiceClient.getSchedule(request.getScheduleRefId());
                 scheduleInfoSnapshot = createScheduleSnapshot(schedule);
                 log.info("Successfully created schedule snapshot for scheduleId: {}", request.getScheduleRefId());
             } catch (RestClientException e) {
@@ -154,6 +157,13 @@ public class OrderServiceImpl implements OrderService {
             throw new ServiceUnavailableException("Failed to reserve tickets. Order creation cancelled.", e);
         }
 
+        try {
+            issueBookings(savedOrder, ticket, schedule);
+        } catch (RestClientException e) {
+            log.error("Failed to issue bookings for confirmed order {}: {}", savedOrder.getId(), e.getMessage());
+            throw new ServiceUnavailableException("Order confirmed but ticket QR issuance failed. Please retry.", e);
+        }
+
         return mapToResponse(savedOrder);
     }
 
@@ -192,6 +202,13 @@ public class OrderServiceImpl implements OrderService {
         if (order.getOrderStatus() == Order.OrderStatus.confirmed && 
             order.getPaymentStatus() == Order.PaymentStatus.paid) {
             log.info("Order {} is already confirmed and paid", id);
+            try {
+                issueBookings(order,
+                        ticketsServiceClient.getTicket(order.getTicketTypeRefId()),
+                        scheduleServiceClient.getSchedule(order.getScheduleRefId()));
+            } catch (RestClientException e) {
+                throw new ServiceUnavailableException("Order is confirmed but QR issuance is unavailable", e);
+            }
             return mapToResponse(order);
         }
         
@@ -266,7 +283,82 @@ public class OrderServiceImpl implements OrderService {
         log.info("Order payment confirmation completed for order: {}. Payment status: {}, Order status: {}", 
                 id, savedOrder.getPaymentStatus(), savedOrder.getOrderStatus());
 
+        if (savedOrder.getOrderStatus() == Order.OrderStatus.confirmed
+                && savedOrder.getPaymentStatus() == Order.PaymentStatus.paid) {
+            try {
+                issueBookings(savedOrder,
+                        ticketsServiceClient.getTicket(savedOrder.getTicketTypeRefId()),
+                        scheduleServiceClient.getSchedule(savedOrder.getScheduleRefId()));
+            } catch (RestClientException e) {
+                throw new ServiceUnavailableException("Payment confirmed but QR issuance is unavailable", e);
+            }
+        }
+
         return mapToResponse(savedOrder);
+    }
+
+    private void issueBookings(Order order, TicketResponse ticket, ScheduleResponse schedule) {
+        if (order.getId() == null || order.getPassengerDetails() == null
+                || order.getPassengerDetails().isBlank()) {
+            throw new ValidationException("Passenger details are required for QR issuance");
+        }
+
+        BookingIssueRequest issueRequest = new BookingIssueRequest();
+        issueRequest.setOrderId(order.getId());
+        issueRequest.setUserRefId(order.getUserRefId());
+        issueRequest.setScheduleRefId(order.getScheduleRefId() != null
+                ? order.getScheduleRefId().longValue() : null);
+        issueRequest.setTicketRefId(order.getTicketTypeRefId() != null
+                ? order.getTicketTypeRefId().longValue() : null);
+
+        if (schedule != null) {
+            issueRequest.setTrainNumberSnapshot(firstNonBlank(schedule.getTrainNumberSnapshot(), schedule.getTrainNumber()));
+            issueRequest.setDepartureStationSnapshot(firstNonBlank(
+                    schedule.getDepartureStationNameSnapshot(), schedule.getDepartureStation()));
+            issueRequest.setArrivalStationSnapshot(firstNonBlank(
+                    schedule.getArrivalStationNameSnapshot(), schedule.getArrivalStation()));
+            issueRequest.setDepartureTimeSnapshot(schedule.getDepartureTime());
+            issueRequest.setArrivalTimeSnapshot(schedule.getArrivalTime());
+        }
+
+        try {
+            JsonNode passengers = objectMapper.readTree(order.getPassengerDetails());
+            if (!passengers.isArray() || passengers.isEmpty()) {
+                throw new ValidationException("Passenger details must be a non-empty JSON array");
+            }
+
+            List<BookingIssueRequest.PassengerBookingIssue> passengerRequests = new ArrayList<>();
+            for (int index = 0; index < passengers.size(); index++) {
+                JsonNode node = passengers.get(index);
+                BookingIssueRequest.PassengerBookingIssue passenger = new BookingIssueRequest.PassengerBookingIssue();
+                passenger.setPassengerIndex(index);
+                passenger.setFullName(text(node, "fullName", text(node, "passengerName", "Passenger " + (index + 1))));
+                passenger.setEmail(text(node, "email", text(node, "passengerEmail", order.getUserEmailSnapshot())));
+                passenger.setPhoneNumber(text(node, "phoneNumber", text(node, "passengerPhone", null)));
+                passenger.setIdNumber(text(node, "idNumber", text(node, "passengerIdNumber", null)));
+                passenger.setSeatNumber(text(node, "seatNumber", "SEAT-" + (index + 1)));
+                passenger.setPrice(ticket != null && ticket.getPrice() != null
+                        ? ticket.getPrice()
+                        : order.getTotalAmount().divide(new BigDecimal(order.getQuantity())));
+                passengerRequests.add(passenger);
+            }
+            issueRequest.setPassengers(passengerRequests);
+        } catch (ValidationException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new ValidationException("Invalid passenger details JSON format: " + ex.getMessage());
+        }
+
+        ticketsServiceClient.issueBookings(issueRequest);
+    }
+
+    private String text(JsonNode node, String field, String fallback) {
+        JsonNode value = node.get(field);
+        return value != null && !value.isNull() && !value.asText().isBlank() ? value.asText() : fallback;
+    }
+
+    private String firstNonBlank(String first, String fallback) {
+        return first != null && !first.isBlank() ? first : fallback;
     }
 
     /**

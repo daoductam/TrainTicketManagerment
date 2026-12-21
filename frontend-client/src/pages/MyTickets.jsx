@@ -3,10 +3,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Train, Calendar, MapPin, User, Mail, Phone, CreditCard, Ticket, X, AlertCircle } from 'lucide-react';
+import { QRCodeCanvas } from 'qrcode.react';
 import Header from '../shared/components/Header';
 import Footer from '../shared/components/Footer';
 import { ticketAPI } from '../services/ticketService';
 import { orderAPI } from '../services/orderService';
+import { bookingAPI } from '../services/bookingService';
 import { scheduleAPI } from '../services/scheduleService';
 import useAuthStore from '../stores/useAuthStore';
 import { toast } from 'sonner';
@@ -68,25 +70,59 @@ const MyTickets = () => {
       // Lấy orders của user (thay vì tickets vì hệ thống chưa tạo ticket entities)
       const ordersData = await orderAPI.getUserOrders(userId);
       
-      // Convert orders to ticket format for display
-      // Filter out cancelled orders (optional - remove filter to show all)
+      // Booking is the source of truth for one passenger/QR. Keep a fallback
+      // order row for legacy orders created before QR issuance was deployed.
       const activeOrders = ordersData.filter(order => 
         order.orderStatus?.toLowerCase() !== 'cancelled'
       );
-      
-      const ticketsData = activeOrders.map(order => ({
-          id: order.id,
+
+      const ticketsData = (await Promise.all(activeOrders.map(async (order) => {
+        try {
+          const bookings = await bookingAPI.getByOrder(order.id);
+          if (bookings?.length) {
+            return Promise.all(bookings.map(async (booking) => {
+              let qr = null;
+              if (!['cancelled', 'expired', 'used'].includes(String(booking.status).toLowerCase())) {
+                try { qr = await bookingAPI.getQr(booking.id); } catch (qrError) { console.warn('QR chưa sẵn sàng', qrError); }
+              }
+              return {
+                id: booking.id,
+                orderId: order.id,
+                scheduleId: booking.scheduleRefId,
+                status: booking.status || order.orderStatus || 'created',
+                price: booking.price || order.totalAmount,
+                seatNumber: booking.seatNumber || 'N/A',
+                passengerName: booking.passengerName || 'N/A',
+                passengerEmail: booking.passengerEmail || '',
+                passengerPhone: booking.passengerPhone || '',
+                passengerIdNumber: booking.passengerIdNumber || '',
+                createdAt: booking.createdAt || order.createdAt,
+                quantity: 1,
+                ticketCode: booking.ticketCode,
+                qrToken: qr?.qrToken,
+                qrValidFrom: qr?.validFrom,
+                qrValidUntil: qr?.validUntil,
+              };
+            }));
+          }
+        } catch (bookingError) {
+          console.warn(`Booking/QR chưa sẵn sàng cho order ${order.id}`, bookingError);
+        }
+        return [{
+          id: `order-${order.id}`,
+          orderId: order.id,
           scheduleId: order.scheduleRefId,
-          status: order.orderStatus || 'created', // Keep original case from backend
+          status: order.orderStatus || 'created',
           price: order.totalAmount,
-          seatNumber: 'N/A', // Orders don't have seat numbers yet
-        passengerName: order.userEmailSnapshot || 'N/A',
-        passengerEmail: order.userEmailSnapshot || '',
-        passengerPhone: '',
-        passengerIdNumber: '',
-        createdAt: order.createdAt,
-        quantity: order.quantity
-      }));
+          seatNumber: 'N/A',
+          passengerName: order.userEmailSnapshot || 'N/A',
+          passengerEmail: order.userEmailSnapshot || '',
+          passengerPhone: '',
+          passengerIdNumber: '',
+          createdAt: order.createdAt,
+          quantity: order.quantity,
+        }];
+      }))).flat();
       
       setTickets(Array.isArray(ticketsData) ? ticketsData : []);
 
@@ -301,7 +337,7 @@ const MyTickets = () => {
                           </button>
                           {(ticket.status === 'CONFIRMED' || ticket.status === 'confirmed' || ticket.status === 'created') && (
                             <button
-                              onClick={() => handleCancelTicket(ticket.id)}
+                              onClick={() => handleCancelTicket(ticket.orderId)}
                               className="bg-red-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-red-700 transition-colors duration-200 text-sm"
                               disabled={cancelling}
                             >
@@ -314,9 +350,19 @@ const MyTickets = () => {
 
                     <div className="mt-4 pt-4 border-t border-gray-200">
                       <p className="text-xs text-gray-500">
-                        Mã vé: {ticket.id} | Đặt lúc: {formatDateTime(ticket.createdAt)}
+                        Mã vé: {ticket.ticketCode || ticket.id} | Đặt lúc: {formatDateTime(ticket.createdAt)}
                       </p>
                     </div>
+                    {ticket.qrToken && !['used', 'cancelled', 'expired'].includes(String(ticket.status).toLowerCase()) && (
+                      <div className="mt-4 flex items-center gap-4 rounded-lg border border-primary-100 bg-primary-50 p-4">
+                        <QRCodeCanvas value={ticket.qrToken} size={112} includeMargin />
+                        <div>
+                          <p className="font-semibold text-gray-800">QR lên tàu</p>
+                          <p className="mt-1 text-xs text-gray-600">Mỗi hành khách có một mã QR riêng. Không chia sẻ mã này.</p>
+                          {ticket.qrValidUntil && <p className="mt-2 text-xs text-gray-500">Có hiệu lực đến {formatDateTime(ticket.qrValidUntil)}</p>}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -461,6 +507,14 @@ const MyTickets = () => {
                 </div>
               </div>
 
+              {selectedTicket.qrToken && !['used', 'cancelled', 'expired'].includes(String(selectedTicket.status).toLowerCase()) && (
+                <div className="border border-primary-200 rounded-lg p-6 text-center">
+                  <h3 className="text-lg font-bold text-gray-800 mb-4">QR kiểm soát vé</h3>
+                  <QRCodeCanvas value={selectedTicket.qrToken} size={220} includeMargin />
+                  <p className="mt-3 text-xs text-gray-500">Đưa mã này cho nhân viên tại cổng.</p>
+                </div>
+              )}
+
               <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 flex gap-3">
                 <AlertCircle className="w-5 h-5 text-yellow-600 flex-shrink-0 mt-0.5" />
                 <div className="text-sm text-yellow-800">
@@ -482,7 +536,7 @@ const MyTickets = () => {
                 </button>
                 {(selectedTicket.status === 'CONFIRMED' || selectedTicket.status === 'confirmed' || selectedTicket.status === 'created') && (
                   <button
-                    onClick={() => handleCancelTicket(selectedTicket.id)}
+                    onClick={() => handleCancelTicket(selectedTicket.orderId)}
                     className="flex-1 bg-red-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-red-700 transition-colors duration-200"
                     disabled={cancelling}
                   >

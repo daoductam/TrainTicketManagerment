@@ -33,6 +33,10 @@ public class SecurityConfig {
                 // thông tin chuyến trước khi người dùng đăng nhập.
                 .requestMatchers(HttpMethod.GET, "/api/tickets/**").permitAll()
 
+                // Booking issuance is an internal service endpoint; the controller validates
+                // the dedicated X-Internal-Service-Token before accepting the request.
+                .requestMatchers(HttpMethod.POST, "/api/bookings/issue").permitAll()
+
                 // Các thao tác còn lại bắt buộc phải có Token.
                 .anyRequest().authenticated()
         );
